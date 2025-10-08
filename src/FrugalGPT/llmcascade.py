@@ -20,14 +20,15 @@ def tempsave(label, response, score,name):
 
 class LLMCascade(object):
     def __init__(self, 
-                 #service_names =['openaichat/gpt-3.5-turbo','openaichat/gpt-4'],
+                 service_names=None,  # Allow specifying specific services (e.g., Groq only)
                  metric="em",
                  db_path='db/HEADLINES.sqlite',
                  score_noise_injection=False,
                  batch_build = False,
                  ):
         # Initialization code for the FrugalGPT class
-        self.MyLLMEngine = LLMVanilla(db_path=db_path)    
+        # Pass service_names to LLMVanilla to avoid loading all providers
+        self.MyLLMEngine = LLMVanilla(service_name=service_names, db_path=db_path)    
         self.MyScores = dict()
         self.LLMChain = LLMChain(metric=metric)
         #self.service_names =['openaichat/gpt-3.5-turbo','openaichat/gpt-4'],
