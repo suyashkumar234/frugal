@@ -706,6 +706,15 @@ class GroqModelProvider(APIModelProvider):
     def __init__(self, model):
         self._model = model
         assert self._API_KEY is not None, "Please set GROQ_API_KEY env var for running through Groq"
+        
+        # Check for common placeholder values
+        if self._API_KEY in ['your-groq-api-key-here', 'your-actual-groq-api-key-here', 'INSERT_YOUR_KEY_HERE']:
+            raise ValueError(f"❌ Invalid API key: '{self._API_KEY}' is a placeholder. Please replace with your actual Groq API key from https://console.groq.com/")
+        
+        # Check API key format (Groq keys start with 'gsk_')
+        if not self._API_KEY.startswith('gsk_'):
+            print(f"⚠️ Warning: API key doesn't start with 'gsk_' - this might not be a valid Groq API key")
+        
         # Import groq here to avoid import errors if not installed
         import groq
         self.client = groq.Groq(api_key=self._API_KEY)
