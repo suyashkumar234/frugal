@@ -1,0 +1,7 @@
+.claude/
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+FrugalGPT.egg-info/
+db/
+HEADLINES_Model*.zip

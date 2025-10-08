@@ -13,5 +13,10 @@
     "textsynth/gptneox_20B":"60000",
 
     "cohere/xlarge":"30000", 
-    "cohere/medium":"30001"            
+    "cohere/medium":"30001",
+
+    "groq/llama3-8b-8192":"69999",
+    "groq/gemma2-9b-it":"70000",
+    "groq/llama-3.1-8b-instant":"70001", 
+    "groq/llama-3.3-70b-versatile":"70002"            
 }

@@ -443,5 +443,40 @@
             "fixed_size":0
         }
                     
+    },
+
+    "groq":
+    {   
+        "llama3-8b-8192":
+        {
+            "cost_input":0.5,
+            "cost_output":0.5,
+            "cost_fixed":0,
+            "fixed_size":0
+        },
+
+        "gemma2-9b-it":
+        {
+            "cost_input":1,
+            "cost_output":1,
+            "cost_fixed":0,
+            "fixed_size":0
+        },
+
+        "llama-3.1-8b-instant":
+        {
+            "cost_input":2,
+            "cost_output":2,
+            "cost_fixed":0,
+            "fixed_size":0
+        },
+
+        "llama-3.3-70b-versatile":
+        {
+            "cost_input":8,
+            "cost_output":8,
+            "cost_fixed":0,
+            "fixed_size":0
+        }
     }                
 }

@@ -15,7 +15,9 @@ from ai21 import AI21Client
 from ai21.models.chat import ChatMessage, ResponseFormat, DocumentSchema, FunctionToolDefinition, ToolDefinition, ToolParameters
 import google.generativeai as genai
 
-genai.configure(api_key=os.environ["GEMINI_API_KEY"])
+# Configure Gemini API only if key is available
+if "GEMINI_API_KEY" in os.environ:
+    genai.configure(api_key=os.environ["GEMINI_API_KEY"])
 
 
 tokenizer_FFAI = GPT2Tokenizer.from_pretrained("gpt2")
@@ -164,7 +166,13 @@ class APIModelProvider(ModelService):
                   completion,
                 ):
         tk1, tk2 = self._get_io_tokens(context,completion)
-        cost = compute_cost(tk1,tk2,self._CONFIG[self._NAME][self._model])
+        # Reload config to handle dynamic updates
+        try:
+            config = json.load(open("config/serviceinfo.json"))
+            cost = compute_cost(tk1,tk2,config[self._NAME][self._model])
+        except KeyError:
+            # Fallback to class-level config if model not found
+            cost = compute_cost(tk1,tk2,self._CONFIG[self._NAME][self._model])
         return cost
     
     def _get_endpoint(self):
@@ -684,6 +692,100 @@ class TogetherAIModelProvider(APIModelProvider):
         tk2 = completion['raw'].get('usage', {}).get('completion_tokens', 0)
         return tk1, tk2
 
+class GroqModelProvider(APIModelProvider):
+    _ENDPOINT = os.environ.get("GROQ_ENDPOINT", "https://api.groq.com/openai/v1/chat/completions")
+    _API_KEY = os.environ.get('GROQ_API_KEY', None)
+    _NAME = "groq"
+    
+    # Rate limiting and request management
+    _request_count = 0
+    _max_requests_per_minute = int(os.environ.get('GROQ_MAX_REQUESTS_PER_MINUTE', '30'))  # Default: 30 req/min
+    _max_tokens_per_request = int(os.environ.get('GROQ_MAX_TOKENS', '1000'))  # Default: 1000 tokens max
+    _last_request_time = 0
+    
+    def __init__(self, model):
+        self._model = model
+        assert self._API_KEY is not None, "Please set GROQ_API_KEY env var for running through Groq"
+        # Import groq here to avoid import errors if not installed
+        import groq
+        self.client = groq.Groq(api_key=self._API_KEY)
+        print(f"🚀 Groq model {model} initialized with rate limit: {self._max_requests_per_minute} req/min, max {self._max_tokens_per_request} tokens")
+    
+    def _request_format(self, context, genparams):
+        # Apply token limit
+        max_tokens = min(genparams.max_tokens, self._max_tokens_per_request)
+        if max_tokens < genparams.max_tokens:
+            print(f"⚠️ Token limit applied: {genparams.max_tokens} → {max_tokens}")
+        
+        req = {
+            "model": self._model,
+            "messages": [{"content": context, "role": "user"}],
+            "max_tokens": max_tokens,
+            "temperature": genparams.temperature,
+            "stop": genparams.stop,
+            "stream": False,
+        }
+        return req
+
+    def _response_format(self, response):
+        result = dict()
+        result['raw'] = response
+        result["completion"] = response.choices[0].message.content
+        return result
+
+    def _get_io_tokens(self, context, completion):
+        # For Groq, get actual token usage from the response
+        usage = completion['raw'].usage
+        tk1 = usage.prompt_tokens
+        tk2 = usage.completion_tokens
+        return tk1, tk2
+    
+    def _rate_limit_check(self):
+        """Check and enforce rate limiting"""
+        import time
+        current_time = time.time()
+        
+        # Reset counter every minute
+        if current_time - self._last_request_time > 60:
+            self._request_count = 0
+            self._last_request_time = current_time
+        
+        # Check if we've exceeded rate limit
+        if self._request_count >= self._max_requests_per_minute:
+            wait_time = 60 - (current_time - self._last_request_time)
+            if wait_time > 0:
+                print(f"⏳ Rate limit reached. Waiting {wait_time:.1f}s...")
+                time.sleep(wait_time)
+                self._request_count = 0
+        
+        self._request_count += 1
+        print(f"📊 Request {self._request_count}/{self._max_requests_per_minute} for {self._model}")
+
+    def _api_call(self, endpoint, data, api_key, retries=10, retry_grace_time=10):
+        """Use Groq's native client with rate limiting"""
+        self._rate_limit_check()  # Check rate limit before making request
+        
+        while(1):
+            try:
+                response = self.client.chat.completions.create(
+                    model=data['model'],
+                    messages=data['messages'],
+                    max_tokens=data['max_tokens'],
+                    temperature=data['temperature'],
+                    stop=data.get('stop'),
+                    stream=False
+                )
+                return response
+            except Exception as e:
+                error_str = str(e).lower()
+                if "rate limit" in error_str or "quota" in error_str:
+                    print(f"🚫 API rate limit hit: {e}")
+                    print("⏳ Waiting longer before retry...")
+                    time.sleep(retry_grace_time * 2)  # Wait longer for rate limit errors
+                else:
+                    print(f"Failed with errors {e}, retry")
+                    time.sleep(retry_grace_time)
+
 _PROVIDER_MAP = {
     "openai": OpenAIModelProvider, # cleaned
     "ai21": AI21ModelProvider, # cleaned
@@ -694,6 +796,7 @@ _PROVIDER_MAP = {
     "anthropic":AnthropicModelProvider,
     "togetherai":TogetherAIModelProvider,
     "google":GoogleModelProvider,
+    "groq":GroqModelProvider,
 
 }
 
